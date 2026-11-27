@@ -401,3 +401,33 @@ class MapLayerUtilityTests(TestCase):
     def test_load_payload_raises_on_netcdf_without_variable(self):
         with self.assertRaisesRegex(ValueError, "Variable must be specified"):
             map_layers.load_payload("dummy.nc", 0.0, "netcdf", None, 0)
+
+    def test_build_geojson_payload(self):
+        test_geojson_file = (
+            Path(__file__).parent.parent / "test_data/test_layer.geojson"
+        )
+        content = test_geojson_file.read_bytes()
+        owner = self._create_user("owner")
+
+        layer = MapLayerImport.objects.create(
+            owner=owner,
+            name="Test Layer",
+            file=SimpleUploadedFile(
+                "layer.geojson", content, content_type="application/geo+json"
+            ),
+        )
+
+        payload = map_layers._build_geojson_payload(
+            map_layers.PayloadBuilderParams(file_path=layer.file.path)
+        )
+        self.assertIsInstance(payload, list)
+
+        item = payload[0]
+        self.assertIn("type", item)
+        self.assertIn("source", item)
+        self.assertEqual("circle", item["type"])
+
+        source_dict = item["source"]
+        self.assertIn("type", source_dict)
+        self.assertEqual(source_dict["type"], "FeatureCollection")
+        self.assertIn("features", source_dict)
