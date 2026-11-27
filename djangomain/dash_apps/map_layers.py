@@ -3,6 +3,8 @@
 import base64
 import json
 import logging
+from collections.abc import Callable
+from dataclasses import dataclass
 from functools import lru_cache
 from typing import Any, cast
 
@@ -159,22 +161,39 @@ def _render_image_payload(
     }
 
 
-def _build_netcdf_image_payload(
-    file_path: str, variable: str, order: int
-) -> dict[str, Any]:
-    """Read data for one timestamp from a NetCDF and render it for mapbox.
+# build payloads
 
-    Args:
-        file_path: Absolute path to the NetCDF file on disk.
-        variable: Name of the variable to extract from the NetCDF file.
-        order: The order of the map layer within the NetCDF file.
+
+@dataclass
+class PayloadBuilderParams:
+    """Parameters for building map layer payloads.
+
+    Attributes:
+        file_path: Absolute path to the map layer file on disk.
+        variable: The variable associated with the map layer if from a NetCDF.
+        order: The order of the map layer within the file if from a NetCDF.
+    """
+
+    file_path: str
+    variable: str | None = None
+    order: int = 0
+
+
+def _build_netcdf_image_payload(params: PayloadBuilderParams) -> dict[str, Any]:
+    """Read data for one timestamp from a NetCDF and render it for mapbox.
 
     Returns:
         Payload containing image data URI and map coordinates.
+
+    Raises:
+        ValueError: If the variable is not specified.
     """
-    with open_netcdf(file_path) as ds:
-        data = ds[variable]
-        timestamp_data = data.isel({"t": order})
+    if params.variable is None:
+        raise ValueError("Variable must be specified for NetCDF files.")
+
+    with open_netcdf(params.file_path) as ds:
+        data = ds[params.variable]
+        timestamp_data = data.isel({"t": params.order})
         timestamp_data = timestamp_data.rio.set_spatial_dims(x_dim="x", y_dim="y")
 
         with XarrayReader(timestamp_data) as src:
@@ -189,20 +208,17 @@ def _build_netcdf_image_payload(
             return _render_image_payload(img, coordinates, src)
 
 
-def _build_geotiff_image_payload(file_path: str) -> dict[str, Any]:
+def _build_geotiff_image_payload(params: PayloadBuilderParams) -> dict[str, Any]:
     """Read a georeferenced single-band GeoTIFF and render it for mapbox.
 
     Pixels are warped to Web Mercator (EPSG:3857) so mapbox image placement on
     a Mercator basemap stays spatially consistent. Corner coordinates are then
     transformed back to lon/lat for the mapbox API.
 
-    Args:
-        file_path: Absolute path to the GeoTIFF file on disk.
-
     Returns:
         Payload containing image data URI and map coordinates.
     """
-    with Reader(input=file_path, options={}) as src:
+    with Reader(input=params.file_path, options={}) as src:
         dataset = src.dataset
         if dataset is None:
             raise ValueError("GeoTIFF dataset could not be opened.")
@@ -217,21 +233,18 @@ def _build_geotiff_image_payload(file_path: str) -> dict[str, Any]:
         return _render_image_payload(img, coordinates, src)
 
 
-def _build_geojson_payload(file_path: str) -> list[dict[str, Any]]:
+def _build_geojson_payload(params: PayloadBuilderParams) -> list[dict[str, Any]]:
     """Read a GeoJSON file and prepare it to render for mapbox.
 
     GeoJSON features can be supplied directly to Plotly/Mapbox for rendering. The
     GeoJSON geometry types are mapped to Mapbox layer types (circle, line or fill) which
     is then used for grouping the features.
 
-    Args:
-        file_path: Absolute path to the GeoJSON file on disk.
-
     Returns:
         Payload consisting of a list of dictionaries, each containing the Mapbox layer
             type and the GeoJSON source data.
     """
-    gdf = gpd.read_file(file_path)
+    gdf = gpd.read_file(params.file_path)
     gdf = gdf.to_crs(_TARGET_MAPBOX_COORDS_CRS)
 
     # Map the GeoJSON geometry type to a Mapbox layer type (circle, line or fill)
@@ -250,6 +263,15 @@ def _build_geojson_payload(file_path: str) -> list[dict[str, Any]]:
         )
 
     return layers
+
+
+PAYLOAD_BUILDERS: dict[
+    FileType, Callable[[PayloadBuilderParams], list[dict[str, Any]] | dict[str, Any]]
+] = {
+    FileType.GEOTIFF: _build_geotiff_image_payload,
+    FileType.NETCDF: _build_netcdf_image_payload,
+    FileType.GEOJSON: _build_geojson_payload,
+}
 
 
 @lru_cache(maxsize=32)
@@ -282,19 +304,18 @@ def load_payload(
             GeoJSON).
     """
     file_path = get_map_layer_path(file_name)
+    builder_params = PayloadBuilderParams(
+        file_path=file_path,
+        variable=variable,
+        order=order,
+    )
 
-    if file_type == FileType.GEOTIFF:
-        return _build_geotiff_image_payload(file_path)
+    try:
+        builder = PAYLOAD_BUILDERS[file_type]
+    except KeyError:
+        raise ValueError(f"Unsupported file type: {file_type}")
 
-    if file_type == FileType.NETCDF:
-        if not variable:
-            raise ValueError("Variable must be specified for NetCDF files.")
-        return _build_netcdf_image_payload(file_path, variable, order)
-
-    if file_type == FileType.GEOJSON:
-        return _build_geojson_payload(file_path)
-
-    raise ValueError(f"Unsupported file type: {file_type}")
+    return builder(builder_params)
 
 
 def build_mapbox_layers(layers_raw: list, user: Any) -> list[dict[str, Any]]:

@@ -160,7 +160,9 @@ class MapLayerUtilityTests(TestCase):
             data=np.array([[1.0, 2.0], [3.0, 4.0]], dtype="float32"),
         )
 
-        payload = map_layers._build_geotiff_image_payload(layer.file.path)
+        payload = map_layers._build_geotiff_image_payload(
+            map_layers.PayloadBuilderParams(file_path=layer.file.path)
+        )
 
         self.assertIn("image", payload)
         self.assertIn("coordinates", payload)
@@ -176,7 +178,9 @@ class MapLayerUtilityTests(TestCase):
             data=np.full((2, 2), 5.0, dtype="float32"),
         )
 
-        payload = map_layers._build_geotiff_image_payload(layer.file.path)
+        payload = map_layers._build_geotiff_image_payload(
+            map_layers.PayloadBuilderParams(file_path=layer.file.path)
+        )
 
         self.assertTrue(payload["image"].startswith("data:image/png;base64,"))
         self.assertEqual(len(payload["coordinates"]), 4)
@@ -211,7 +215,9 @@ class MapLayerUtilityTests(TestCase):
         broken_path.write_bytes(b"this is not a geotiff")
 
         with self.assertRaises(RasterioIOError):
-            map_layers._build_geotiff_image_payload(str(broken_path))
+            map_layers._build_geotiff_image_payload(
+                map_layers.PayloadBuilderParams(file_path=str(broken_path))
+            )
 
     def test_build_mapbox_layers_builds_entries_for_resolved_visible_layers(self):
         owner = self._create_user("map-owner")
@@ -345,7 +351,11 @@ class MapLayerUtilityTests(TestCase):
             ),
         )
 
-        payload = map_layers._build_netcdf_image_payload(layer.file.path, "value", 0)
+        payload = map_layers._build_netcdf_image_payload(
+            map_layers.PayloadBuilderParams(
+                file_path=layer.file.path, variable="value", order=0
+            )
+        )
 
         self.assertIsInstance(payload, dict)
         self.assertIn("image", payload)
@@ -367,8 +377,16 @@ class MapLayerUtilityTests(TestCase):
             ),
         )
 
-        payload_0 = map_layers._build_netcdf_image_payload(layer.file.path, "value", 0)
-        payload_1 = map_layers._build_netcdf_image_payload(layer.file.path, "value", 1)
+        payload_0 = map_layers._build_netcdf_image_payload(
+            map_layers.PayloadBuilderParams(
+                file_path=layer.file.path, variable="value", order=0
+            )
+        )
+        payload_1 = map_layers._build_netcdf_image_payload(
+            map_layers.PayloadBuilderParams(
+                file_path=layer.file.path, variable="value", order=1
+            )
+        )
 
         self.assertIsInstance(payload_0, dict)
         self.assertIsInstance(payload_1, dict)
