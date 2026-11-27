@@ -44,6 +44,59 @@ _DEFAULT_LAYER_STYLE = {
 logger = logging.getLogger(__name__)
 
 
+def _create_timestamped_layer_entries(layer: MapLayerImport) -> list[dict[str, Any]]:
+    """Create entries containing the metadata for each timestamp of a NetCDF map layer.
+
+    Args:
+        layer: MapLayerImport instance representing a NetCDF layer.
+
+    Returns:
+        List of dictionaries containing metadata for each timestamped map layer entry.
+    """
+    layer_index = []
+    for i, timestamp in enumerate(layer.timestamps):
+        layer_id = f"maplayer-{layer.pk}-{i}"
+        name = f"{layer.name} ({timestamp})"
+        layer_index.append(
+            {
+                "id": layer_id,
+                "name": name,
+                "mtime": layer.updated_at.timestamp(),
+                "file_name": layer.file.name,
+                "file_type": layer.file_type,
+                "variable": layer.variable,
+                "order": i,
+            }
+        )
+    return layer_index
+
+
+def _create_layer_entries(layer: MapLayerImport) -> list[dict[str, Any]]:
+    """Create entries containing the metadata for each map layer.
+
+    NetCDF layers are handled separately, as an entry is created for each timestamp.
+
+    Args:
+        layer: MapLayerImport instance to create entries for.
+
+    Returns:
+        List of dictionaries containing metadata for each map layer entry.
+    """
+    if layer.file_type == FileType.NETCDF:
+        return _create_timestamped_layer_entries(layer)
+
+    layer_id = f"maplayer-{layer.pk}"
+    return [
+        {
+            "id": layer_id,
+            "name": str(layer.name),
+            "mtime": layer.updated_at.timestamp(),
+            "file_name": layer.file.name,
+            "file_type": layer.file_type,
+        }
+    ]
+
+
 def available_map_layers_by_id(user: Any | None) -> dict[str, dict[str, Any]]:
     """Return user-viewable map layers keyed by dash dropdown id.
 
@@ -69,29 +122,9 @@ def available_map_layers_by_id(user: Any | None) -> dict[str, dict[str, Any]]:
 
     layer_index: dict[str, dict[str, str | float]] = {}
     for layer in queryset.order_by("name", "pk"):
-        if layer.file_type == FileType.NETCDF:
-            for i, timestamp in enumerate(layer.timestamps):
-                layer_id = f"maplayer-{layer.pk}-{i}"
-                name = f"{layer.name} ({timestamp})"
-                layer_index[layer_id] = {
-                    "id": layer_id,
-                    "name": name,
-                    "mtime": layer.updated_at.timestamp(),
-                    "file_name": layer.file.name,
-                    "file_type": layer.file_type,
-                    "variable": layer.variable,
-                    "order": i,
-                }
-
-        else:
-            layer_id = f"maplayer-{layer.pk}"
-            layer_index[layer_id] = {
-                "id": layer_id,
-                "name": str(layer.name),
-                "mtime": layer.updated_at.timestamp(),
-                "file_name": layer.file.name,
-                "file_type": layer.file_type,
-            }
+        entries = _create_layer_entries(layer)
+        for entry in entries:
+            layer_index[entry["id"]] = entry
 
     return layer_index
 
