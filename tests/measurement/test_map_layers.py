@@ -452,7 +452,7 @@ class MapLayerUtilityTests(TestCase):
 
     @patch.dict(
         map_layers._PAYLOAD_CONVERTERS,
-        {FileType.GEOTIFF: Mock(return_value=[{"type": "mocked"}])},
+        {FileType.GEOTIFF: Mock(return_value=[{"sourcetype": "mocked"}])},
     )
     @patch("djangomain.dash_apps.map_layers.available_map_layers_by_id")
     @patch("djangomain.dash_apps.map_layers.load_payload")
@@ -486,7 +486,7 @@ class MapLayerUtilityTests(TestCase):
 
         mock_converter = map_layers._PAYLOAD_CONVERTERS[FileType.GEOTIFF]
         mock_converter.assert_called_once_with(payload)
-        self.assertEqual(result, [{"type": "mocked"}])
+        self.assertEqual(result, [{"sourcetype": "mocked"}])
 
     def test_build_mapbox_layers_builds_entries_for_resolved_visible_layers(self):
         """Test build_mapbox_layers builds entries for resolved visible layers."""
