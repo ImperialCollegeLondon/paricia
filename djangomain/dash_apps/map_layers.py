@@ -221,6 +221,31 @@ class PayloadBuilderParams:
     order: int = 0
 
 
+def _build_geotiff_image_payload(params: PayloadBuilderParams) -> dict[str, Any]:
+    """Read a georeferenced single-band GeoTIFF and render it for mapbox.
+
+    Pixels are warped to Web Mercator (EPSG:3857) so mapbox image placement on
+    a Mercator basemap stays spatially consistent. Corner coordinates are then
+    transformed back to lon/lat for the mapbox API.
+
+    Returns:
+        Payload containing image data URI and map coordinates.
+    """
+    with Reader(input=params.file_path, options={}) as src:
+        dataset = src.dataset
+        if dataset is None:
+            raise ValueError("GeoTIFF dataset could not be opened.")
+        img = src.preview(
+            dst_crs=_TARGET_RASTER_RENDER_CRS,
+        )
+        coordinates = _bounds_to_lonlat_coordinates(
+            dataset.bounds,
+            src.crs,
+        )
+
+        return _render_image_payload(img, coordinates, src)
+
+
 def _build_netcdf_image_payload(params: PayloadBuilderParams) -> dict[str, Any]:
     """Read data for one timestamp from a NetCDF and render it for mapbox.
 
@@ -248,31 +273,6 @@ def _build_netcdf_image_payload(params: PayloadBuilderParams) -> dict[str, Any]:
             )
 
             return _render_image_payload(img, coordinates, src)
-
-
-def _build_geotiff_image_payload(params: PayloadBuilderParams) -> dict[str, Any]:
-    """Read a georeferenced single-band GeoTIFF and render it for mapbox.
-
-    Pixels are warped to Web Mercator (EPSG:3857) so mapbox image placement on
-    a Mercator basemap stays spatially consistent. Corner coordinates are then
-    transformed back to lon/lat for the mapbox API.
-
-    Returns:
-        Payload containing image data URI and map coordinates.
-    """
-    with Reader(input=params.file_path, options={}) as src:
-        dataset = src.dataset
-        if dataset is None:
-            raise ValueError("GeoTIFF dataset could not be opened.")
-        img = src.preview(
-            dst_crs=_TARGET_RASTER_RENDER_CRS,
-        )
-        coordinates = _bounds_to_lonlat_coordinates(
-            dataset.bounds,
-            src.crs,
-        )
-
-        return _render_image_payload(img, coordinates, src)
 
 
 def _build_geojson_payload(params: PayloadBuilderParams) -> list[dict[str, Any]]:
