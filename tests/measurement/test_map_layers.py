@@ -434,6 +434,22 @@ class MapLayerUtilityTests(TestCase):
             self.assertEqual(layer["opacity"], 0.75)
             self.assertEqual(layer["below"], "traces")
 
+    def test_order_vector_layers(self):
+        """Test _order_vector_layers places vector layers after raster layers."""
+        layers = [
+            {"sourcetype": "geojson", "source": "vector-1"},
+            {"sourcetype": "image", "source": "raster-2"},
+            {"sourcetype": "geojson", "source": "vector-2"},
+            {"sourcetype": "image", "source": "raster-1"},
+        ]
+
+        result = map_layers._order_vector_layers(layers)
+
+        self.assertEqual(
+            [layer["source"] for layer in result],
+            ["raster-2", "raster-1", "vector-1", "vector-2"],
+        )
+
     @patch.dict(
         map_layers._PAYLOAD_CONVERTERS,
         {FileType.GEOTIFF: Mock(return_value=[{"type": "mocked"}])},

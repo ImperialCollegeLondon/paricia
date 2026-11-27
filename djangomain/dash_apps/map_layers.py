@@ -411,6 +411,19 @@ _PAYLOAD_CONVERTERS: dict[FileType, Callable[[Any], list[dict[str, Any]]]] = {
 }
 
 
+def _order_vector_layers(layers: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Order mapbox layers so vector (geojson) layers render above raster layers.
+
+    Layers are sorted so vector layers always appear after raster layers, preserving
+    relative order within each group. Without this, the vector layers are obscured
+    by the raster data.
+
+    Returns:
+        The sorted layers.
+    """
+    return sorted(layers, key=lambda layer: layer["sourcetype"] == "geojson")
+
+
 def build_mapbox_layers(layers_raw: list, user: Any) -> list[dict[str, Any]]:
     """Build mapbox layout layers for currently visible spatial layers.
 
@@ -455,4 +468,4 @@ def build_mapbox_layers(layers_raw: list, user: Any) -> list[dict[str, Any]]:
         converter = _PAYLOAD_CONVERTERS[file_type]
         map_layers.extend(converter(payload))
 
-    return map_layers
+    return _order_vector_layers(map_layers)
