@@ -1,4 +1,4 @@
-"""GeoTIFF layer utilities for the stations map Dash app."""
+"""Map layer utilities for the stations map Dash app."""
 
 import base64
 import json
@@ -35,6 +35,8 @@ _GEOJSON_TYPE_TO_LAYER = {
     "MultiPolygon": "fill",
 }
 _VECTOR_COLOR = "#ff0000"
+_CIRCLE_RADIUS = 6
+_LINE_WIDTH = 2
 
 _DEFAULT_LAYER_STYLE = {
     "opacity": 0.75,
@@ -398,6 +400,8 @@ def _geojson_payload_to_layer(payload: list[dict[str, Any]]) -> list[dict[str, A
             "sourcetype": "geojson",
             "source": entry["source"],
             "color": _VECTOR_COLOR,
+            "circle": {"radius": _CIRCLE_RADIUS},
+            "line": {"width": _LINE_WIDTH},
             **_DEFAULT_LAYER_STYLE,
         }
         for entry in payload
