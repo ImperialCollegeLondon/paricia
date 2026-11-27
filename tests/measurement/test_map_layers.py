@@ -1,6 +1,6 @@
 import tempfile
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import numpy as np
 from django.contrib.auth import get_user_model
@@ -13,7 +13,7 @@ from rasterio.io import MemoryFile
 from rasterio.transform import from_origin
 
 from djangomain.dash_apps import map_layers
-from importing.models import MapLayerImport
+from importing.models import FileType, MapLayerImport
 
 
 class MapLayerUtilityTests(TestCase):
@@ -357,6 +357,120 @@ class MapLayerUtilityTests(TestCase):
         """Test load_payload raises error on unsupported file type."""
         with self.assertRaisesRegex(ValueError, "Unsupported file type"):
             map_layers.load_payload("dummy.xyz", 0.0, "xyz", "value", 0)
+
+    @patch.dict(
+        map_layers._PAYLOAD_BUILDERS,
+        {FileType.GEOTIFF: Mock(return_value={"image": "mocked"})},
+    )
+    @patch("djangomain.dash_apps.map_layers.get_map_layer_path")
+    def test_load_payload_uses_correct_builder(self, mock_get_map_layer_path):
+        """Test that load_payload uses the correct builder for file type."""
+        mock_get_map_layer_path.return_value = "/path/to/test.tif"
+
+        result = map_layers.load_payload("test.tif", 0.0, FileType.GEOTIFF)
+
+        mock_builder = map_layers._PAYLOAD_BUILDERS[FileType.GEOTIFF]
+        mock_builder.assert_called_once_with(
+            map_layers.PayloadBuilderParams(file_path="/path/to/test.tif")
+        )
+        self.assertEqual(result, {"image": "mocked"})
+
+    def test_raster_payload_to_layer(self):
+        """Test _raster_payload_to_layer returns a single Mapbox raster layer."""
+        payload = {
+            "image": "image string",
+            "coordinates": [[0.0, 1.0], [2.0, 3.0]],
+        }
+
+        result = map_layers._raster_payload_to_layer(payload)
+
+        self.assertEqual(len(result), 1)
+        self.assertEqual(result[0]["type"], "raster")
+        self.assertEqual(result[0]["sourcetype"], "image")
+        self.assertEqual(result[0]["source"], payload["image"])
+        self.assertEqual(result[0]["coordinates"], payload["coordinates"])
+        self.assertEqual(result[0]["opacity"], 0.75)
+        self.assertEqual(result[0]["below"], "traces")
+
+    def test_geojson_payload_to_layer(self):
+        """Test _geojson_payload_to_layer returns a layer per payload entry."""
+        point_source = {
+            "type": "FeatureCollection",
+            "features": [
+                {
+                    "type": "Feature",
+                    "properties": {},
+                    "geometry": {"type": "Point", "coordinates": [-60.0, 10.0]},
+                }
+            ],
+        }
+        line_source = {
+            "type": "FeatureCollection",
+            "features": [
+                {
+                    "type": "Feature",
+                    "properties": {},
+                    "geometry": {
+                        "type": "LineString",
+                        "coordinates": [[-60.0, 10.0], [-59.9, 9.9]],
+                    },
+                }
+            ],
+        }
+        payload = [
+            {"type": "circle", "source": point_source},
+            {"type": "line", "source": line_source},
+        ]
+
+        result = map_layers._geojson_payload_to_layer(payload)
+
+        self.assertEqual(len(result), 2)
+        self.assertEqual([layer["type"] for layer in result], ["circle", "line"])
+        self.assertEqual(result[0]["source"], point_source)
+        self.assertEqual(result[1]["source"], line_source)
+        for layer in result:
+            self.assertEqual(layer["sourcetype"], "geojson")
+            self.assertEqual(layer["color"], map_layers._VECTOR_COLOR)
+            self.assertEqual(layer["opacity"], 0.75)
+            self.assertEqual(layer["below"], "traces")
+
+    @patch.dict(
+        map_layers._PAYLOAD_CONVERTERS,
+        {FileType.GEOTIFF: Mock(return_value=[{"type": "mocked"}])},
+    )
+    @patch("djangomain.dash_apps.map_layers.available_map_layers_by_id")
+    @patch("djangomain.dash_apps.map_layers.load_payload")
+    def test_build_mapbox_layers_uses_correct_converter(
+        self, mock_load_payload, mock_available_map_layers_by_id
+    ):
+        """Test that build_mapbox_layers uses the correct converter for file type."""
+        mock_available_map_layers_by_id.return_value = {
+            "layer-1": {
+                "id": "layer-1",
+                "name": "Test Layer",
+                "file_type": FileType.GEOTIFF,
+                "file_name": "test.tif",
+                "mtime": 0.0,
+            }
+        }
+        payload = {
+            "image": "image string",
+            "coordinates": [[0.0, 1.0], [2.0, 3.0]],
+        }
+        mock_load_payload.return_value = payload
+        result = map_layers.build_mapbox_layers(
+            layers_raw=[
+                {
+                    "id": "layer-1",
+                    "visible": True,
+                }
+            ],
+            user=self._create_user("test-user"),
+        )
+
+        mock_converter = map_layers._PAYLOAD_CONVERTERS[FileType.GEOTIFF]
+        mock_converter.assert_called_once_with(payload)
+        self.assertEqual(result, [{"type": "mocked"}])
 
     def test_build_mapbox_layers_builds_entries_for_resolved_visible_layers(self):
         """Test build_mapbox_layers builds entries for resolved visible layers."""
