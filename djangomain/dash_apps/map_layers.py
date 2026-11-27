@@ -1,10 +1,12 @@
 """GeoTIFF layer utilities for the stations map Dash app."""
 
 import base64
+import json
 import logging
 from functools import lru_cache
-from typing import Any
+from typing import Any, cast
 
+import geopandas as gpd
 import rioxarray  # noqa: F401
 from guardian.shortcuts import get_objects_for_user
 from rasterio.warp import transform_bounds
@@ -21,6 +23,15 @@ _TARGET_MAPBOX_COORDS_CRS = "EPSG:4326"
 """Provides coordinates in lon/lat rather than Mercator meters."""
 _TARGET_RASTER_RENDER_CRS = "EPSG:3857"
 """Provides Mercator meters for rendering raster data in Mapbox."""
+
+_GEOJSON_TYPE_TO_LAYER = {
+    "Point": "circle",
+    "MultiPoint": "circle",
+    "LineString": "line",
+    "MultiLineString": "line",
+    "Polygon": "fill",
+    "MultiPolygon": "fill",
+}
 
 logger = logging.getLogger(__name__)
 
@@ -206,6 +217,41 @@ def _build_geotiff_image_payload(file_path: str) -> dict[str, Any]:
         return _render_image_payload(img, coordinates, src)
 
 
+def _build_geojson_payload(file_path: str) -> list[dict[str, Any]]:
+    """Read a GeoJSON file and prepare it to render for mapbox.
+
+    GeoJSON features can be supplied directly to Plotly/Mapbox for rendering. The
+    GeoJSON geometry types are mapped to Mapbox layer types (circle, line or fill) which
+    is then used for grouping the features.
+
+    Args:
+        file_path: Absolute path to the GeoJSON file on disk.
+
+    Returns:
+        Payload consisting of a list of dictionaries, each containing the Mapbox layer
+            type and the GeoJSON source data.
+    """
+    gdf = gpd.read_file(file_path)
+    gdf = gdf.to_crs(_TARGET_MAPBOX_COORDS_CRS)
+
+    # Map the GeoJSON geometry type to a Mapbox layer type (circle, line or fill)
+    layer_types = gdf.geom_type.map(_GEOJSON_TYPE_TO_LAYER)
+
+    layers = []
+    for layer_type in layer_types.unique():
+        # Get GeoJSON data for the selected layer type only
+        layer_gdf = gdf.loc[layer_types == layer_type]
+
+        layers.append(
+            {
+                "type": layer_type,
+                "source": json.loads(layer_gdf.to_json()),  # GeoJSON format for Mapbox
+            }
+        )
+
+    return layers
+
+
 @lru_cache(maxsize=32)
 def load_payload(
     file_name: str,
@@ -213,7 +259,7 @@ def load_payload(
     file_type: FileType,
     variable: str | None = None,
     order: int = 0,
-) -> dict[str, Any]:
+) -> list[dict[str, Any]] | dict[str, Any]:
     """Load and cache map layer payload from disk.
 
     The mtime parameter is not used directly but is part of the cache key,
@@ -223,16 +269,17 @@ def load_payload(
         file_name: Name of the file to load.
         _mtime: File modification time used to invalidate cache when file
             changes.
-        file_type: Whether the file is a netcdf or geotiff file.
+        file_type: Whether the file is a NetCDF, GeoTIFF or GeoJSON file.
         variable: The variable associated with the map layer if from a NetCDF.
         order: The order of the map layer within the file if from a NetCDF.
 
     Returns:
-        Payload containing image data URI and map coordinates.
+        Payload containing either the image data URI and map coordinates, or GeoJSON
+            source data for vector layers.
 
     Raises:
-        ValueError: If the file type is unsupported (i.e. not a FileType.GEOTIFF or
-            FileType.NETCDF).
+        ValueError: If the file type is unsupported (i.e. not a GeoTIFF, NetCDF or
+            GeoJSON).
     """
     file_path = get_map_layer_path(file_name)
 
@@ -244,14 +291,17 @@ def load_payload(
             raise ValueError("Variable must be specified for NetCDF files.")
         return _build_netcdf_image_payload(file_path, variable, order)
 
+    if file_type == FileType.GEOJSON:
+        return _build_geojson_payload(file_path)
+
     raise ValueError(f"Unsupported file type: {file_type}")
 
 
 def build_mapbox_layers(layers_raw: list, user: Any) -> list[dict[str, Any]]:
     """Build mapbox layout layers for currently visible spatial layers.
 
-    GeoTIFF/NetCDF sources are resolved server-side from currently authorised
-    MapLayerImport objects and never from client store values.
+    GeoTIFF, NetCDF and GeoJSON sources are resolved server-side from currently
+    authorised MapLayerImport objects and never from client store values.
 
     Args:
         layers_raw: Trusted spatial layer payload from server-side callback
@@ -260,9 +310,9 @@ def build_mapbox_layers(layers_raw: list, user: Any) -> list[dict[str, Any]]:
 
     Returns:
         Mapbox image layer dictionaries for visible and authorized GeoTIFF/NetCDF
-            layers.
+            layers, and GeoJSON vector layers.
     """
-    map_layers = []
+    map_layers: list[dict[str, Any]] = []
     available_layers = available_map_layers_by_id(user)
 
     for layer in layers_raw:
@@ -286,15 +336,32 @@ def build_mapbox_layers(layers_raw: list, user: Any) -> list[dict[str, Any]]:
             logger.warning("Skipping map layer %s: %s", layer["id"], exc)
             continue
 
-        map_layers.append(
-            {
-                "type": "raster",
-                "sourcetype": "image",
-                "source": payload["image"],
-                "coordinates": payload["coordinates"],
-                "opacity": 0.75,
-                "below": "traces",
-            }
-        )
+        if resolved_layer["file_type"] == FileType.GEOJSON:
+            payload = cast(list[dict[str, Any]], payload)
+            map_layers.extend(
+                {
+                    "type": entry["type"],
+                    "sourcetype": "geojson",
+                    "source": entry["source"],
+                    "color": "#ff0000",
+                    "opacity": 0.75,
+                    "below": "traces",
+                }
+                for entry in payload
+            )
+            continue
+
+        else:
+            payload = cast(dict[str, Any], payload)
+            map_layers.append(
+                {
+                    "type": "raster",
+                    "sourcetype": "image",
+                    "source": payload["image"],
+                    "coordinates": payload["coordinates"],
+                    "opacity": 0.75,
+                    "below": "traces",
+                }
+            )
 
     return map_layers
