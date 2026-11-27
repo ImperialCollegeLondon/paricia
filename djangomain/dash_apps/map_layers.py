@@ -6,7 +6,7 @@ import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 from functools import lru_cache
-from typing import Any, cast
+from typing import Any
 
 import geopandas as gpd
 import rioxarray  # noqa: F401
@@ -34,11 +34,17 @@ _GEOJSON_TYPE_TO_LAYER = {
     "Polygon": "fill",
     "MultiPolygon": "fill",
 }
+_VECTOR_COLOR = "#ff0000"
+
+_DEFAULT_LAYER_STYLE = {
+    "opacity": 0.75,
+    "below": "traces",
+}
 
 logger = logging.getLogger(__name__)
 
 
-def available_map_layers_by_id(user: Any | None) -> dict[str, dict[str, str | float]]:
+def available_map_layers_by_id(user: Any | None) -> dict[str, dict[str, Any]]:
     """Return user-viewable map layers keyed by dash dropdown id.
 
     Args:
@@ -88,6 +94,9 @@ def available_map_layers_by_id(user: Any | None) -> dict[str, dict[str, str | fl
             }
 
     return layer_index
+
+
+# helpers for map layer rendering
 
 
 def _bounds_to_lonlat_coordinates(bounds: tuple, src_crs: str) -> list[list[float]]:
@@ -265,7 +274,7 @@ def _build_geojson_payload(params: PayloadBuilderParams) -> list[dict[str, Any]]
     return layers
 
 
-PAYLOAD_BUILDERS: dict[
+_PAYLOAD_BUILDERS: dict[
     FileType, Callable[[PayloadBuilderParams], list[dict[str, Any]] | dict[str, Any]]
 ] = {
     FileType.GEOTIFF: _build_geotiff_image_payload,
@@ -311,11 +320,62 @@ def load_payload(
     )
 
     try:
-        builder = PAYLOAD_BUILDERS[file_type]
+        builder = _PAYLOAD_BUILDERS[file_type]
     except KeyError:
         raise ValueError(f"Unsupported file type: {file_type}")
 
     return builder(builder_params)
+
+
+# build mapbox layers from payloads
+
+
+def _raster_payload_to_layer(payload: dict[str, Any]) -> list[dict[str, Any]]:
+    """Convert the raster payload to a Mapbox layer.
+
+    Args:
+        payload: Raster payload containing image data URI and map coordinates.
+
+    Returns:
+        List containing a single Mapbox raster layer dictionary.
+    """
+    return [
+        {
+            "type": "raster",
+            "sourcetype": "image",
+            "source": payload["image"],
+            "coordinates": payload["coordinates"],
+            **_DEFAULT_LAYER_STYLE,
+        }
+    ]
+
+
+def _geojson_payload_to_layer(payload: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Convert the GeoJSON payload to a Mapbox layer.
+
+    Args:
+        payload: GeoJSON payload containing feature data.
+
+    Returns:
+        List of Mapbox GeoJSON layer dictionaries.
+    """
+    return [
+        {
+            "type": entry["type"],
+            "sourcetype": "geojson",
+            "source": entry["source"],
+            "color": _VECTOR_COLOR,
+            **_DEFAULT_LAYER_STYLE,
+        }
+        for entry in payload
+    ]
+
+
+_PAYLOAD_CONVERTERS: dict[FileType, Callable[[Any], list[dict[str, Any]]]] = {
+    FileType.GEOTIFF: _raster_payload_to_layer,
+    FileType.NETCDF: _raster_payload_to_layer,
+    FileType.GEOJSON: _geojson_payload_to_layer,
+}
 
 
 def build_mapbox_layers(layers_raw: list, user: Any) -> list[dict[str, Any]]:
@@ -344,11 +404,13 @@ def build_mapbox_layers(layers_raw: list, user: Any) -> list[dict[str, Any]]:
         if not resolved_layer:
             continue
 
+        file_type = resolved_layer["file_type"]
+
         try:
             payload = load_payload(
                 resolved_layer["file_name"],
                 resolved_layer["mtime"],
-                resolved_layer["file_type"],
+                file_type,
                 resolved_layer.get("variable"),
                 resolved_layer.get("order", 0),
             )
@@ -357,32 +419,7 @@ def build_mapbox_layers(layers_raw: list, user: Any) -> list[dict[str, Any]]:
             logger.warning("Skipping map layer %s: %s", layer["id"], exc)
             continue
 
-        if resolved_layer["file_type"] == FileType.GEOJSON:
-            payload = cast(list[dict[str, Any]], payload)
-            map_layers.extend(
-                {
-                    "type": entry["type"],
-                    "sourcetype": "geojson",
-                    "source": entry["source"],
-                    "color": "#ff0000",
-                    "opacity": 0.75,
-                    "below": "traces",
-                }
-                for entry in payload
-            )
-            continue
-
-        else:
-            payload = cast(dict[str, Any], payload)
-            map_layers.append(
-                {
-                    "type": "raster",
-                    "sourcetype": "image",
-                    "source": payload["image"],
-                    "coordinates": payload["coordinates"],
-                    "opacity": 0.75,
-                    "below": "traces",
-                }
-            )
+        converter = _PAYLOAD_CONVERTERS[file_type]
+        map_layers.extend(converter(payload))
 
     return map_layers
