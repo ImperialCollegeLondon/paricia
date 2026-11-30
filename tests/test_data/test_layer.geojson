@@ -1,0 +1,39 @@
+{
+  "type": "FeatureCollection",
+  "crs": {
+    "type": "name",
+    "properties": {
+      "name": "EPSG:4326"
+    }
+  },
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Example point"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [-0.1234, 51.86]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Example polygon"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [-0.12, 51.85],
+            [-0.14, 51.87],
+            [-0.14, 51.92],
+            [-0.13, 51.0],
+            [-0.12, 51.85]
+          ]
+        ]
+      }
+    }
+  ]
+}
