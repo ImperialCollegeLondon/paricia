@@ -265,9 +265,10 @@ pycparser==3.0
     # via cffi
 pydantic==2.14.4
     # via
+    #   Paricia (pyproject.toml)
     #   morecantile
     #   rio-tiler
-pydantic-core==2.46.4
+pydantic-core==2.50.5
     # via pydantic
 pyjwt[crypto]==2.15.1
     # via
@@ -329,7 +330,7 @@ six==1.17.0
     # via python-dateutil
 sqlparse==0.6.0
     # via django
-typing-extensions==4.15.0
+typing-extensions==4.16.0
     # via
     #   azure-core
     #   azure-identity
@@ -339,7 +340,7 @@ typing-extensions==4.15.0
     #   pydantic-core
     #   rio-tiler
     #   typing-inspection
-typing-inspection==0.4.2
+typing-inspection==0.4.5
     # via pydantic
 tzdata==2026.6
     # via Paricia (pyproject.toml)
