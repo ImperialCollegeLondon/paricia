@@ -31,8 +31,6 @@ Users can configure the format of their data files for import, including paramet
 
 Data can also be imported from a ThingsBoard instance, by mapping the ThingsBoard device and variable names to their corresponding names in Paricia.
 
-Paricia's validation tool identifies suspicious measurements, such as data gaps and values outside the expected range. Users can then review these flagged entries, choosing to edit individual values or remove them from the validated dataset.
-
 Paricia's validation tool helps users review imported measurements, flagging potential data quality issues such as gaps or values outside the expected range. Users can edit or remove individual measurements so that they are excluded from the validated dataset.
 
 > **Note**: Users can set permissions for their data, controlling whether it is private or publicly visible.
