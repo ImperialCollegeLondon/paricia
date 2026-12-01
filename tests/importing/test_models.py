@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -308,6 +309,30 @@ class TestMapLayerImport(TestCase):
             ),
         )
 
+    @staticmethod
+    def _load_test_geojson_bytes() -> bytes:
+        test_geojson_file = (
+            Path(__file__).parent.parent / "test_data/test_layer.geojson"
+        )
+
+        return test_geojson_file.read_bytes()
+
+    def _make_geojson_layer(self, filename, content=None):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        from importing.models import MapLayerImport
+
+        if content is None:
+            content = self._load_test_geojson_bytes()
+
+        return MapLayerImport(
+            owner=self.user,
+            name="Test Layer",
+            file=SimpleUploadedFile(
+                filename, content, content_type="application/geo+json"
+            ),
+        )
+
     def test_str(self):
         from importing.models import MapLayerImport
 
@@ -456,4 +481,102 @@ class TestMapLayerImport(TestCase):
         self.assertEqual(
             "Variable 'temp' must have 'x' and 'y' spatial dimensions.",
             ctx.exception.message_dict["variable"][0],
+        )
+
+    def test_valid_geojson_extension_passes(self):
+        self._make_geojson_layer("layer.geojson").full_clean()
+
+    def test_invalid_geojson_content_raises(self):
+        invalid_geojson_data = {"not": "a valid geojson"}
+        content = json.dumps(invalid_geojson_data).encode("utf-8")
+        layer = self._make_geojson_layer("layer.geojson", content=content)
+
+        with self.assertRaises(ValidationError) as ctx:
+            layer.full_clean()
+        self.assertIn(
+            "Could not read GeoJSON file:",
+            ctx.exception.message_dict["file"][0],
+        )
+
+    def test_geojson_with_no_features_raises(self):
+        invalid_geojson_data = {"type": "FeatureCollection", "features": []}
+        content = json.dumps(invalid_geojson_data).encode("utf-8")
+        layer = self._make_geojson_layer("layer.geojson", content=content)
+
+        with self.assertRaises(ValidationError) as ctx:
+            layer.full_clean()
+        self.assertEqual(
+            "GeoJSON file has no features.",
+            ctx.exception.message_dict["file"][0],
+        )
+
+    def test_geojson_with_geometry_no_coordinates_raises(self):
+        invalid_geojson_data = {
+            "type": "FeatureCollection",
+            "features": [
+                {
+                    "type": "Feature",
+                    "properties": {},
+                    "geometry": {"type": "Point", "coordinates": []},
+                }
+            ],
+        }
+        content = json.dumps(invalid_geojson_data).encode("utf-8")
+        layer = self._make_geojson_layer("layer.geojson", content=content)
+
+        with self.assertRaises(ValidationError) as ctx:
+            layer.full_clean()
+        self.assertEqual(
+            "Feature 0 has no coordinates.",
+            ctx.exception.message_dict["file"][0],
+        )
+
+    def test_geojson_with_none_geometry_raises(self):
+        invalid_geojson_data = {
+            "type": "FeatureCollection",
+            "features": [
+                {
+                    "type": "Feature",
+                    "properties": {},
+                    "geometry": None,
+                }
+            ],
+        }
+        content = json.dumps(invalid_geojson_data).encode("utf-8")
+        layer = self._make_geojson_layer("layer.geojson", content=content)
+
+        with self.assertRaises(ValidationError) as ctx:
+            layer.full_clean()
+        self.assertEqual(
+            "Feature 0 has no coordinates.",
+            ctx.exception.message_dict["file"][0],
+        )
+
+    def test_geojson_with_invalid_geometry_type_raises(self):
+        invalid_geojson_data = {
+            "type": "FeatureCollection",
+            "features": [
+                {
+                    "type": "Feature",
+                    "properties": {},
+                    "geometry": {
+                        "type": "GeometryCollection",
+                        "geometries": [
+                            {
+                                "type": "Point",
+                                "coordinates": [-0.1234, 51.86],
+                            }
+                        ],
+                    },
+                }
+            ],
+        }
+        content = json.dumps(invalid_geojson_data).encode("utf-8")
+        layer = self._make_geojson_layer("layer.geojson", content=content)
+
+        with self.assertRaises(ValidationError) as ctx:
+            layer.full_clean()
+        self.assertEqual(
+            "Feature 0 has unsupported geometry type 'GeometryCollection'.",
+            ctx.exception.message_dict["file"][0],
         )

@@ -15,6 +15,9 @@ import tempfile
 from enum import StrEnum, auto
 from pathlib import Path
 
+import geopandas as gpd
+import numpy as np
+import numpy.typing as npt
 import pandas as pd
 import rioxarray  # noqa: F401
 import xarray as xr
@@ -40,6 +43,7 @@ MAX_FILE_SIZE = settings.MAX_LAYER_FILE_SIZE_MB
 class FileType(StrEnum):
     """File types supported by the MapLayerImport model."""
 
+    GEOJSON = auto()
     GEOTIFF = auto()
     NETCDF = auto()
 
@@ -248,10 +252,10 @@ class MapLayerImport(PermissionsBase):
     file = models.FileField(
         "Layer file",
         blank=False,
-        help_text="Must be a tiff or NetCDF file. File size must not exceed "
+        help_text="Must be a tiff, NetCDF or geojson file. File size must not exceed "
         f"{MAX_FILE_SIZE} MB",
         validators=[
-            FileExtensionValidator(allowed_extensions=["tif", "tiff", "nc"]),
+            FileExtensionValidator(allowed_extensions=["tif", "tiff", "nc", "geojson"]),
             validate_layer_file_size,
         ],
     )
@@ -281,7 +285,9 @@ class MapLayerImport(PermissionsBase):
         ext = Path(self.file.name).suffix.lower()
         if ext in [".tif", ".tiff"]:
             return FileType.GEOTIFF
-        return FileType.NETCDF
+        if ext == ".nc":
+            return FileType.NETCDF
+        return FileType.GEOJSON
 
     def __str__(self):
         return self.name
@@ -375,6 +381,49 @@ class MapLayerImport(PermissionsBase):
                 data = data.rio.set_spatial_dims(x_dim="x", y_dim="y")
                 return data.rio.crs, data.rio.bounds()
 
+    def _read_geojson_metadata(
+        self, file_obj: File
+    ) -> tuple[str, npt.NDArray[np.float64]]:
+        """Read the coordinate reference system (crs) and bounds from a GeoJSON file.
+
+        Args:
+            file_obj: The GeoJSON file object to read metadata from.
+
+        Returns:
+            The CRS and bounds of the GeoJSON file.
+        """
+        ALLOWED_TYPES = (
+            "Point",
+            "MultiPoint",
+            "LineString",
+            "MultiLineString",
+            "Polygon",
+            "MultiPolygon",
+        )
+
+        try:
+            gdf = gpd.read_file(file_obj)
+        except Exception as e:
+            raise ValidationError({"file": f"Could not read GeoJSON file: {e}"})
+
+        features = gdf.geometry
+        if len(features) == 0:
+            raise ValidationError({"file": "GeoJSON file has no features."})
+
+        for idx, feature in enumerate(features):
+            if feature is None or feature.is_empty:
+                raise ValidationError({"file": f"Feature {idx} has no coordinates."})
+
+            if feature.geom_type not in ALLOWED_TYPES:
+                raise ValidationError(
+                    {
+                        "file": f"Feature {idx} has unsupported geometry type "
+                        f"'{feature.geom_type}'."
+                    }
+                )
+
+        return gdf.crs.to_string(), gdf.total_bounds
+
     def clean(self) -> None:
         """Validate the uploaded file and its transformed lon/lat bounds."""
 
@@ -400,8 +449,10 @@ class MapLayerImport(PermissionsBase):
         try:
             if self.file_type == FileType.GEOTIFF:
                 crs, bounds = self._read_geotiff_metadata(file_obj)
-            else:
+            if self.file_type == FileType.NETCDF:
                 crs, bounds = self._read_netcdf_metadata(file_obj)
+            if self.file_type == FileType.GEOJSON:
+                crs, bounds = self._read_geojson_metadata(file_obj)
 
             if crs is None:
                 raise ValidationError(
