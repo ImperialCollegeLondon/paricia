@@ -139,7 +139,7 @@ django-tables2==2.8.0
     # via Paricia (pyproject.toml)
 django-timescaledb==0.2.13
     # via Paricia (pyproject.toml)
-djangorestframework==3.15.2
+djangorestframework==3.18.3
     # via
     #   Paricia (pyproject.toml)
     #   djangorestframework-simplejwt
