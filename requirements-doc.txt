@@ -358,11 +358,12 @@ pycountry==26.2.16
     # via Paricia (pyproject.toml)
 pycparser==3.0
     # via cffi
-pydantic==2.13.4
+pydantic==2.14.4
     # via
+    #   Paricia (pyproject.toml)
     #   morecantile
     #   rio-tiler
-pydantic-core==2.46.4
+pydantic-core==2.50.5
     # via pydantic
 pygments==2.20.0
     # via mkdocs-material
@@ -443,7 +444,7 @@ six==1.17.0
     # via python-dateutil
 sqlparse==0.6.0
     # via django
-typing-extensions==4.15.0
+typing-extensions==4.16.0
     # via
     #   azure-core
     #   azure-identity
@@ -453,7 +454,7 @@ typing-extensions==4.15.0
     #   pydantic-core
     #   rio-tiler
     #   typing-inspection
-typing-inspection==0.4.2
+typing-inspection==0.4.5
     # via pydantic
 tzdata==2026.6
     # via Paricia (pyproject.toml)
