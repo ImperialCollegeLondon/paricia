@@ -195,7 +195,7 @@ markupsafe==3.0.2
     # via
     #   jinja2
     #   werkzeug
-morecantile==7.0.3
+morecantile==7.1.0
     # via rio-tiler
 msal==1.39.0
     # via

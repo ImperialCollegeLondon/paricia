@@ -273,7 +273,7 @@ mkdocstrings==1.0.8
     #   mkdocstrings-python
 mkdocstrings-python==2.0.8
     # via Paricia (pyproject.toml)
-morecantile==7.0.3
+morecantile==7.1.0
     # via rio-tiler
 msal==1.39.0
     # via
