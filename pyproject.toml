@@ -57,6 +57,7 @@ dependencies = [
     "pystac<1.15",
     "geopandas",
     "adlfs",
+    "pydantic==2.14.4",
 ]
 
 [project.optional-dependencies]
@@ -73,7 +74,7 @@ dev = [
 
 doc = [
     "mkdocs<2.0.0",
-    "mkdocstrings",
+    "mkdocstrings>=1.0.7",
     "mkdocstrings-python>=2.0.8",
     "mkdocs-material",
     "mkdocs-gen-files",
