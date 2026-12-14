@@ -173,7 +173,7 @@ idna==3.20
     #   httpx
     #   requests
     #   yarl
-importlib-metadata==8.7.1
+importlib-metadata==10.2.0
     # via dash
 inflection==0.5.1
     # via
