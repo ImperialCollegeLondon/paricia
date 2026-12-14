@@ -432,7 +432,7 @@ urllib3==2.8.0
     # via requests
 virtualenv==21.15.14
     # via pre-commit
-werkzeug==3.1.4
+werkzeug==3.1.9
     # via
     #   dash
     #   django-plotly-dash
