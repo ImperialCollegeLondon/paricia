@@ -189,7 +189,7 @@ huey==2.5.2
     # via Paricia (pyproject.toml)
 identify==2.6.19
     # via pre-commit
-idna==3.20
+idna==3.22
     # via
     #   Paricia (pyproject.toml)
     #   anyio
