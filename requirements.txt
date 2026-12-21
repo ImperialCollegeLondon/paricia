@@ -72,7 +72,7 @@ click==8.5.0
     #   flask
     #   morecantile
     #   rasterio
-color-operations==0.2.0
+color-operations==0.4.0
     # via rio-tiler
 crispy-bootstrap5==2024.10
     # via Paricia (pyproject.toml)

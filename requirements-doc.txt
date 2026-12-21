@@ -78,7 +78,7 @@ click==8.5.0
     #   morecantile
     #   properdocs
     #   rasterio
-color-operations==0.2.0
+color-operations==0.4.0
     # via rio-tiler
 colorama==0.4.6
     # via mkdocs-material
