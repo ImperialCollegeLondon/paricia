@@ -212,7 +212,7 @@ jdcal==1.4.1
     # via Paricia (pyproject.toml)
 jinja2==3.1.6
     # via flask
-jsbeautifier==1.15.1
+jsbeautifier==2.0.3
     # via
     #   cssbeautifier
     #   djlint
