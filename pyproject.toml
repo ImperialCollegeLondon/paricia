@@ -75,7 +75,7 @@ dev = [
 doc = [
     "mkdocs<2.0.0",
     "mkdocstrings>=1.0.7",
-    "mkdocstrings-python>=2.0.8",
+    "mkdocstrings-python>=2.0.12",
     "mkdocs-material",
     "mkdocs-gen-files",
     "mkdocs-literate-nav",
